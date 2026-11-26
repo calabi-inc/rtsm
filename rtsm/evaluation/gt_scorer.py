@@ -12,6 +12,14 @@ preferring boxes that were in view in a frame where the object was observed.
 Geometry only; labels never take part in matching, so the label-agreement
 numbers are not circular.
 
+A simulator knows geometry, not names: the sidecar's classes come from a
+table over prop names, and a scene often builds one piece of furniture from
+several prims. A hand-checked *reference* file (``load_reference`` /
+``apply_reference``) corrects that before scoring: it can set a prop's class,
+exclude a prop from scoring, and merge several prims into one object that is
+matched by any of its boxes. Label agreement is then also reported over the
+hand-checked objects alone.
+
 Everything here is pure (ledger rows + summary + sidecar in, dicts out); the
 report module calls it per run and flattens ``summary`` into the run's
 scalars, so the floors across repeats come from the existing aggregation.
@@ -21,9 +29,9 @@ from __future__ import annotations
 import json
 import math
 from collections import Counter, defaultdict
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Set
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 import numpy as np
 
@@ -32,20 +40,24 @@ from rtsm.evaluation.ledger import _stamp, by_kind
 
 GT_SCORER_SCHEMA = 1
 SIDECAR_SCHEMA = 1
+REFERENCE_SCHEMA = 1
+REFERENCE_STATUSES = ("confirmed", "corrected", "unverified", "ignore")
+VERIFIED = ("confirmed", "corrected")
 
 # true class -> labels an open-vocabulary detector may use for it (lower case). Exact matches
 # and plural/singular variants are accepted without the map.
 DEFAULT_SYNONYMS: Dict[str, Set[str]] = {
     "table": {"desk", "dining table", "coffee table", "side table", "work table", "counter", "workbench"},
+    "desk": {"table", "reception desk", "information desk", "counter", "work table", "workbench", "office desk"},
     "chair": {"armchair", "office chair", "stool", "seat", "swivel chair", "bar stool"},
-    "sofa": {"couch", "loveseat", "settee", "bed"},
+    "sofa": {"couch", "loveseat", "settee"},
     "shelf": {"bookshelf", "bookcase", "cabinet", "cupboard", "locker", "rack", "drawer", "dresser", "shelving", "file cabinet"},
     "bin": {"trash can", "garbage can", "waste basket", "wastebasket", "trash bin", "bucket", "recycling bin", "trash"},
     "monitor": {"screen", "computer monitor", "tv", "television", "display", "computer screen", "computer"},
     "cup": {"mug", "coffee cup", "glass", "coffee mug"},
     "lamp": {"ceiling light", "light", "desk lamp", "floor lamp", "chandelier", "light fixture"},
     "plant": {"potted plant", "houseplant", "flower", "flower pot", "vase", "planter"},
-    "box": {"carton", "crate", "cardboard box", "storage box", "package", "container", "bin"},
+    "box": {"carton", "crate", "cardboard box", "storage box", "package", "container"},
     "book": {"notebook", "binder", "folder", "magazine", "booklet", "ring binder"},
     "picture": {"picture frame", "painting", "poster", "photo", "frame", "photograph"},
     "laptop": {"notebook computer", "computer"},
@@ -101,6 +113,12 @@ class TruthObject:
     half: np.ndarray                    # (3,) half extents along the box axes
     R: np.ndarray                       # (3, 3) box axes in world (columns)
     volume: float
+    status: str = "unverified"          # confirmed | corrected (hand-checked) | unverified (the sidecar's own class)
+    members: Optional[List[str]] = None                                     # a group: the prims scored as this one object
+    boxes: Optional[List[Tuple[np.ndarray, np.ndarray, np.ndarray]]] = None  # a group: every member's (center, half, R)
+
+    def all_boxes(self) -> List[Tuple[np.ndarray, np.ndarray, np.ndarray]]:
+        return self.boxes if self.boxes else [(self.center, self.half, self.R)]
 
     @classmethod
     def from_record(cls, rec: dict) -> Optional["TruthObject"]:
@@ -123,6 +141,8 @@ class Sidecar:
     unboxed: int                                      # labelled objects without a box (cannot be matched)
     frames: Dict[int, Dict[int, dict]]                # ts_ns -> {gt_id -> object line (pixels, bbox2d, ...)}
     pose_true: Dict[int, dict] = field(default_factory=dict)
+    ignored: Dict[int, TruthObject] = field(default_factory=dict)   # props a reference excludes from scoring (their boxes are kept)
+    reference: Dict[str, Any] = field(default_factory=dict)         # what apply_reference did (path, counts, unknown prims)
 
     @property
     def n_labelled(self) -> int:
@@ -165,11 +185,150 @@ def load_sidecar(gt_dir: Any) -> Sidecar:
 
 # ───────────────────────────── geometry ─────────────────────────────
 
+def _one_box_distance(p: np.ndarray, center: np.ndarray, half: np.ndarray, R: np.ndarray) -> float:
+    local = R.T @ (p - center)
+    return float(np.linalg.norm(np.maximum(np.abs(local) - half, 0.0)))
+
+
 def box_distance(p: Sequence[float], t: TruthObject) -> float:
-    """Distance from a world point to the box's surface, 0 inside."""
-    local = t.R.T @ (np.asarray(p, dtype=np.float64).reshape(3) - t.center)
-    excess = np.maximum(np.abs(local) - t.half, 0.0)
-    return float(np.linalg.norm(excess))
+    """Distance from a world point to the object's surface, 0 inside; for a
+    group, to the nearest of its members' boxes."""
+    q = np.asarray(p, dtype=np.float64).reshape(3)
+    return min(_one_box_distance(q, c, h, R) for c, h, R in t.all_boxes())
+
+
+def nearest_center_distance(p: Sequence[float], t: TruthObject) -> float:
+    """Distance to the centre of the box the point is nearest to."""
+    q = np.asarray(p, dtype=np.float64).reshape(3)
+    c, _h, _R = min(t.all_boxes(), key=lambda b: _one_box_distance(q, *b))
+    return float(np.linalg.norm(q - c))
+
+
+# ───────────────────────────── the reference ─────────────────────────────
+
+def load_reference(path: Any) -> dict:
+    """A hand-checked reference for one scene (yaml, schema 1):
+
+        schema: 1
+        scene: Isaac/Environments/Office/office.usd
+        objects:                      # prim path -> what a person calls it
+          /Root/SM_Sofa9_331: {class: sofa, status: confirmed}
+          /Root/SM_PaperTablet5: {status: ignore}
+        groups:                       # several prims that are one object
+          reception_desk_1: {class: desk, status: corrected, members: [/Root/A, /Root/B]}
+
+    ``status``: confirmed | corrected (hand-checked), unverified (looked at,
+    could not tell), ignore (not an object: never scored). Props the file
+    does not name keep the sidecar's class and count as unverified."""
+    import yaml
+    p = Path(path)
+    doc = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    if not isinstance(doc, dict):
+        raise ValueError(f"{p}: a reference is a mapping with 'objects' and / or 'groups'")
+    schema = int(doc.get("schema", REFERENCE_SCHEMA))
+    if schema != REFERENCE_SCHEMA:
+        raise ValueError(f"{p}: reference schema {schema} is not supported (this scorer reads schema {REFERENCE_SCHEMA})")
+    objects = doc.get("objects") or {}
+    groups = doc.get("groups") or {}
+    grouped: Dict[str, str] = {}
+    for name, g in groups.items():
+        if not isinstance(g, dict) or not g.get("members"):
+            raise ValueError(f"{p}: group {name!r} needs a 'members' list")
+        if str(g.get("status", "confirmed")) not in REFERENCE_STATUSES:
+            raise ValueError(f"{p}: group {name!r} has status {g.get('status')!r} (one of {REFERENCE_STATUSES})")
+        for m in g["members"]:
+            if m in grouped:
+                raise ValueError(f"{p}: {m} is a member of both {grouped[m]!r} and {name!r}")
+            grouped[str(m)] = str(name)
+    for prim, o in objects.items():
+        if not isinstance(o, dict):
+            raise ValueError(f"{p}: {prim} needs a mapping (class / status)")
+        if str(o.get("status", "confirmed")) not in REFERENCE_STATUSES:
+            raise ValueError(f"{p}: {prim} has status {o.get('status')!r} (one of {REFERENCE_STATUSES})")
+        if prim in grouped:
+            raise ValueError(f"{p}: {prim} is listed on its own and as a member of group {grouped[prim]!r}")
+    return {"schema": schema, "scene": doc.get("scene"), "objects": dict(objects), "groups": dict(groups), "path": str(p)}
+
+
+def _union_box(a: Optional[Sequence[float]], b: Optional[Sequence[float]]) -> Optional[List[float]]:
+    if not a:
+        return list(b) if b else None
+    if not b:
+        return list(a)
+    return [min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])]
+
+
+def apply_reference(sc: Sidecar, ref: Optional[dict]) -> Sidecar:
+    """The sidecar as the reference sees it: classes overridden, ignored
+    props moved out of the truth (boxes kept in ``ignored``), every group
+    merged into one object whose id is its lowest member id, whose volume is
+    the sum of its members' and whose per-frame line carries the members'
+    summed pixels and the union of their 2-D boxes."""
+    if not ref:
+        return sc
+    by_prim = {t.prim: t for t in sc.objects.values()}
+    objects: Dict[int, TruthObject] = dict(sc.objects)
+    ignored: Dict[int, TruthObject] = dict(sc.ignored)
+    remap: Dict[int, int] = {}
+    unknown: List[str] = []
+    n_groups = n_grouped = 0
+    for name, g in (ref.get("groups") or {}).items():
+        members = []
+        for prim in g["members"]:
+            t = by_prim.get(str(prim))
+            if t is None:
+                unknown.append(str(prim))
+            else:
+                members.append(t)
+        if not members:
+            continue
+        status = str(g.get("status", "confirmed"))
+        for t in members:
+            objects.pop(t.id, None)
+        if status == "ignore":
+            for t in members:
+                ignored[t.id] = t
+            continue
+        lead = min(members, key=lambda t: t.id)
+        unit = replace(lead, prim=f"group:{name}", cls=str(g.get("class") or lead.cls), status=status,
+                       members=[t.prim for t in members], boxes=[(t.center, t.half, t.R) for t in members],
+                       volume=float(sum(t.volume for t in members)))
+        objects[lead.id] = unit
+        for t in members:
+            remap[t.id] = lead.id
+        n_groups += 1
+        n_grouped += len(members)
+    for prim, o in (ref.get("objects") or {}).items():
+        t = by_prim.get(str(prim))
+        if t is None:
+            unknown.append(str(prim))
+            continue
+        status = str(o.get("status", "confirmed"))
+        if status == "ignore":
+            objects.pop(t.id, None)
+            ignored[t.id] = t
+        else:
+            objects[t.id] = replace(t, cls=str(o.get("class") or t.cls), status=status)
+    frames: Dict[int, Dict[int, dict]] = {}
+    for ts, objs in sc.frames.items():
+        out: Dict[int, dict] = {}
+        for gid, line in objs.items():
+            if gid in ignored:
+                continue
+            uid = remap.get(gid, gid)
+            if uid in out:
+                merged = dict(out[uid])
+                merged["pixels"] = int(merged.get("pixels") or 0) + int(line.get("pixels") or 0)
+                merged["bbox2d"] = _union_box(merged.get("bbox2d"), line.get("bbox2d"))
+                out[uid] = merged
+            else:
+                out[uid] = dict(line, id=uid)
+        frames[ts] = out
+    statuses = Counter(t.status for t in objects.values())
+    info = {"path": ref.get("path"), "scene": ref.get("scene"), "n_confirmed": statuses.get("confirmed", 0), "n_corrected": statuses.get("corrected", 0),
+            "n_unverified": statuses.get("unverified", 0), "n_ignored": len(ignored), "n_groups": n_groups, "n_grouped_members": n_grouped,
+            "n_unknown_prims": len(unknown), "unknown_prims": unknown[:50]}
+    return replace(sc, objects=objects, frames=frames, ignored=ignored, reference=info)
 
 
 def iou_xyxy(a: Sequence[float], b: Sequence[float]) -> float:
@@ -195,8 +354,12 @@ def label_agreement(true_cls: str, label: str, synonyms: Dict[str, Set[str]]) ->
         return "none"
     if a == b or a + "s" == b or a == b + "s":
         return "exact"
+    b1 = b[:-1] if b.endswith("s") else b                      # the label's singular
     syn = {_norm_label(x) for x in synonyms.get(a, ())}
-    if b in syn or (b.endswith("s") and b[:-1] in syn) or (b + "s") in syn:
+    if b in syn or b1 in syn or (b + "s") in syn:
+        return "synonym"
+    back = {_norm_label(x) for k in (b, b1) for x in synonyms.get(k, ())}   # the map read the other way: desk <-> table
+    if a in back:
         return "synonym"
     return "none"
 
@@ -217,6 +380,8 @@ class MatchRecord:
     d_center_m: Optional[float] = None
     agreement: str = "none"
     n_candidates: int = 0
+    gt_status: Optional[str] = None     # the matched object's reference status (confirmed / corrected / unverified)
+    on_ignored: bool = False            # lies on a prop the reference excludes: neither a match nor a phantom
 
 
 def match_objects(mem_objs: Sequence[dict], obs_by_id: Dict[str, List[dict]], sc: Sidecar, prm: GtParams,
@@ -232,20 +397,29 @@ def match_objects(mem_objs: Sequence[dict], obs_by_id: Dict[str, List[dict]], sc
         if p is None or len(p) != 3:
             out.append(rec)
             continue
+        # scored props and the props a reference excludes compete under the same rule: an object on an excluded
+        # prop (a sheet of paper on a desk) belongs to that prop, not to the desk under it
         cands = []
         for t in sc.objects.values():
             d = box_distance(p, t)
             if d <= prm.match_margin_m:
-                cands.append((d, t))
+                cands.append((d, t, False))
         rec.n_candidates = len(cands)
+        for t in sc.ignored.values():
+            d = box_distance(p, t)
+            if d <= prm.match_margin_m:
+                cands.append((d, t, True))
         if cands:
             stamps = {s for s in (_stamp(r) for r in rows) if s is not None}
-            seen = [(d, t) for d, t in cands if any(t.id in visible_at.get(ts, ()) for ts in stamps)]
+            seen = [c for c in cands if c[2] or any(c[1].id in visible_at.get(ts, ()) for ts in stamps)]
             pool = seen or cands
-            d, t = min(pool, key=lambda dt: (dt[1].volume, dt[0]))
-            rec.gt_id, rec.gt_class, rec.d_box_m = t.id, t.cls, round(d, 4)
-            rec.d_center_m = round(float(np.linalg.norm(np.asarray(p, dtype=np.float64) - t.center)), 4)
-            rec.agreement = label_agreement(t.cls, rec.label, synonyms)
+            d, t, excluded = min(pool, key=lambda c: (c[1].volume, c[0]))
+            if excluded:
+                rec.on_ignored = True
+            else:
+                rec.gt_id, rec.gt_class, rec.d_box_m, rec.gt_status = t.id, t.cls, round(d, 4), t.status
+                rec.d_center_m = round(nearest_center_distance(p, t), 4)
+                rec.agreement = label_agreement(t.cls, rec.label, synonyms)
         out.append(rec)
     return out
 
@@ -297,6 +471,9 @@ def score_run(rows: Sequence[dict], summary: Optional[dict], sc: Sidecar, prm: O
     n_conf = sum(1 for m in matches if m.confirmed)
     n_matched = sum(1 for m in matches if m.gt_id is not None)
     n_matched_conf = sum(1 for m in matches if m.gt_id is not None and m.confirmed)
+    n_ign = sum(1 for m in matches if m.on_ignored)
+    n_ign_conf = sum(1 for m in matches if m.on_ignored and m.confirmed)
+    n_scored, n_scored_conf = n - n_ign, n_conf - n_ign_conf
 
     # ── truth: observable, recalled, duplicated ──────────────────────
     visible_frames: Dict[int, List[int]] = defaultdict(list)       # gt id -> processed stamps where it is big enough
@@ -320,6 +497,13 @@ def score_run(rows: Sequence[dict], summary: Optional[dict], sc: Sidecar, prm: O
     exact = sum(1 for m in pairs if m.agreement == "exact")
     synonym = sum(1 for m in pairs if m.agreement == "synonym")
     confusion: Counter = Counter((m.gt_class, _norm_label(m.label)) for m in pairs if m.agreement == "none")
+    v_pairs = [m for m in pairs if m.gt_status in VERIFIED]            # hand-checked truth only
+    v_exact = sum(1 for m in v_pairs if m.agreement == "exact")
+    v_syn = sum(1 for m in v_pairs if m.agreement == "synonym")
+    # per TRUE object: does at least one of its RTSM objects carry an agreeing label? A fragmented object
+    # contributes one judgment here, not one per fragment.
+    named = {gid: any(m.agreement != "none" for m in ms) for gid, ms in by_gt.items()}
+    named_v = {gid: ok for gid, ok in named.items() if sc.objects[gid].status in VERIFIED}
 
     # ── revisits against truth (recalled objects only; an unbuilt object is a recall miss, not a re-id miss) ──
     gap_ns = int(prm.revisit_gap_s * 1e9)
@@ -357,7 +541,8 @@ def score_run(rows: Sequence[dict], summary: Optional[dict], sc: Sidecar, prm: O
             outcomes.append(o)
             rev[o] += 1
         t = sc.objects[gid]
-        truth_records.append({"gt_id": gid, "class": t.cls, "prim": t.prim, "n_visible_frames": len(fs), "n_visits": len(visits),
+        truth_records.append({"gt_id": gid, "class": t.cls, "prim": t.prim, "status": t.status, "members": t.members,
+                              "n_visible_frames": len(fs), "n_visits": len(visits),
                               "n_rtsm_objects": len(ids), "rtsm_ids": ids, "revisits": outcomes,
                               "max_pixels": max(sc.pixels(ts, gid) for ts in fs)})
     n_revisits = sum(rev.values())
@@ -400,9 +585,9 @@ def score_run(rows: Sequence[dict], summary: Optional[dict], sc: Sidecar, prm: O
 
     summary_block = {
         "objects": {"n": n, "n_confirmed": n_conf, "n_matched": n_matched, "n_matched_confirmed": n_matched_conf,
-                    "n_phantom": n - n_matched, "n_phantom_confirmed": n_conf - n_matched_conf,
-                    "precision": _frac(n_matched, n), "precision_confirmed": _frac(n_matched_conf, n_conf),
-                    "matched_to_unobservable": matched_outside_observable},
+                    "n_phantom": n_scored - n_matched, "n_phantom_confirmed": n_scored_conf - n_matched_conf,
+                    "precision": _frac(n_matched, n_scored), "precision_confirmed": _frac(n_matched_conf, n_scored_conf),
+                    "matched_to_unobservable": matched_outside_observable, "n_on_ignored": n_ign},
         "truth": {"n_labelled": sc.n_labelled, "n_boxed": len(sc.objects), "n_observable": len(observable),
                   "n_recalled": len(recalled), "recall": _frac(len(recalled), len(observable)),
                   "n_recalled_confirmed": len(recalled_conf), "recall_confirmed": _frac(len(recalled_conf), len(observable)),
@@ -412,6 +597,12 @@ def score_run(rows: Sequence[dict], summary: Optional[dict], sc: Sidecar, prm: O
         "labels": {"n_pairs": len(pairs), "exact": exact, "exact_frac": _frac(exact, len(pairs)),
                    "synonym": synonym, "synonym_frac": _frac(synonym, len(pairs)),
                    "agree_frac": _frac(exact + synonym, len(pairs))},
+        "labels_verified": {"n_pairs": len(v_pairs), "exact": v_exact, "synonym": v_syn,
+                            "exact_frac": _frac(v_exact, len(v_pairs)), "agree_frac": _frac(v_exact + v_syn, len(v_pairs))},
+        "labels_by_truth": {"n": len(named), "named": sum(named.values()), "named_frac": _frac(sum(named.values()), len(named)),
+                            "n_verified": len(named_v), "named_verified": sum(named_v.values()),
+                            "named_verified_frac": _frac(sum(named_v.values()), len(named_v))},
+        "reference": {k: int(sc.reference.get(k) or 0) for k in ("n_confirmed", "n_corrected", "n_ignored", "n_groups", "n_grouped_members", "n_unknown_prims")},
         "revisits": {"n_revisits": n_revisits, "reidentified": rev["reidentified"], "duplicated": rev["duplicated"],
                      "missed": rev["missed"], "first_seen_late": rev["first_seen_late"],
                      "reid_frac": _frac(rev["reidentified"], n_revisits)},
@@ -423,6 +614,7 @@ def score_run(rows: Sequence[dict], summary: Optional[dict], sc: Sidecar, prm: O
         "schema": GT_SCORER_SCHEMA, "sidecar": {"dir": sc.dir, "schema": SIDECAR_SCHEMA, "scene": sc.meta.get("scene"),
                                                 "session_id": sc.meta.get("session_id"), "frames": len(sc.frames)},
         "params": asdict(prm),
+        "reference": ({k: v for k, v in sc.reference.items()} if sc.reference else None),
         "summary": summary_block,
         "rtsm_objects": [asdict(m) for m in matches],
         "truth_objects": truth_records,

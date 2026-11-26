@@ -367,10 +367,22 @@ def render_markdown(agg: dict, ref: dict, *, resolved: Optional[dict], input_nam
                           ("gt.position.d_box_median_m", "position: distance to the true box, median (m; 0 = inside)"),
                           ("gt.position.d_box_p90_m", "position: distance to the true box, p90 (m)"),
                           ("gt.labels.agree_frac", "label agreement, exact or synonym"), ("gt.labels.exact_frac", "label agreement, exact"),
+                          ("gt.labels_verified.agree_frac", "label agreement on hand-checked objects only"),
+                          ("gt.labels_verified.n_pairs", "RTSM objects on hand-checked objects"),
+                          ("gt.labels_by_truth.named_frac", "true objects with at least one agreeing RTSM label"),
+                          ("gt.labels_by_truth.named_verified_frac", "the same, hand-checked objects only"),
+                          ("gt.objects.n_on_ignored", "RTSM objects on props the reference excludes (not scored)"),
                           ("gt.revisits.n_revisits", "revisits of recalled true objects"), ("gt.revisits.reid_frac", "re-identified on return, against truth"),
                           ("gt.revisits.duplicated", "duplicated on return"), ("gt.revisits.missed", "missed on return"),
                           ("gt.detection.recall", f"per-frame detection recall (IoU >= {prm.get('det_iou')})"), ("gt.detection.precision", "per-frame detection precision"),
                           ("gt.frames.join_frac", "processed frames found in the sidecar")])
+        rf = g.get("reference") or {}
+        if rf:
+            L.append("")
+            L.append(f"Reference `{rf.get('path')}`: {rf.get('n_confirmed')} objects confirmed and {rf.get('n_corrected')} corrected by hand, "
+                     f"{rf.get('n_unverified')} left with the scene's own class, {rf.get('n_ignored')} props excluded from scoring, "
+                     f"{rf.get('n_groups')} groups merging {rf.get('n_grouped_members')} prims into single objects"
+                     + (f"; {rf.get('n_unknown_prims')} prims named by the reference are not in this sidecar" if rf.get("n_unknown_prims") else "") + ".")
         conf = g.get("confusion") or []
         if conf:
             L.append("")
@@ -428,7 +440,8 @@ def render_markdown(agg: dict, ref: dict, *, resolved: Optional[dict], input_nam
 # ───────────────────────────── writing ─────────────────────────────
 
 def write_report(out_dir: Any, cfg: Optional[dict] = None, *, params: Optional[MetricParams] = None,
-                 gt_dir: Optional[str] = None, gt_margin_m: Optional[float] = None, gt_min_pixels: Optional[int] = None) -> Tuple[Path, Path]:
+                 gt_dir: Optional[str] = None, gt_margin_m: Optional[float] = None, gt_min_pixels: Optional[int] = None,
+                 gt_reference: Optional[str] = None) -> Tuple[Path, Path]:
     """``metrics.json`` + ``report.md`` under ``out_dir`` from its ``run_*`` directories.
     ``gt_dir`` (else ``resolved.json``'s ``gt_dir``) scores every run against a
     simulator ground-truth sidecar as well."""
@@ -456,8 +469,11 @@ def write_report(out_dir: Any, cfg: Optional[dict] = None, *, params: Optional[M
     gt = gt_dir or (resolved or {}).get("gt_dir")
     sidecar = gt_params = None
     if gt:
-        from rtsm.evaluation.gt_scorer import GtParams, load_sidecar
+        from rtsm.evaluation.gt_scorer import GtParams, apply_reference, load_reference, load_sidecar
         sidecar = load_sidecar(gt)
+        ref_path = gt_reference or (resolved or {}).get("gt_reference")
+        if ref_path:
+            sidecar = apply_reference(sidecar, load_reference(ref_path))
         gt_params = GtParams(revisit_gap_s=params.revisit_gap_s,
                              **({"match_margin_m": float(gt_margin_m)} if gt_margin_m is not None else {}),
                              **({"min_pixels": int(gt_min_pixels)} if gt_min_pixels is not None else {}))
@@ -499,6 +515,8 @@ def build_parser():
                     help="score the runs against a simulator ground-truth sidecar (default: the one the eval was run with, from resolved.json)")
     ap.add_argument("--gt-margin", type=float, default=None, metavar="M", help="point-to-box distance that still counts as on the object (default 0.15)")
     ap.add_argument("--gt-min-pixels", type=int, default=None, metavar="PX", help="a true object counts as visible in a frame above this many pixels (default 1000)")
+    ap.add_argument("--gt-reference", type=str, default=None, metavar="FILE",
+                    help="a hand-checked reference for the scene (yaml): class overrides, props to ignore, groups of prims scored as one object")
     add_config_arguments(ap)
     return ap
 
@@ -516,7 +534,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     if not Path(args.out_dir).is_dir():
         ap.error(f"not a directory: {args.out_dir}")
     try:
-        metrics_path, report_path = write_report(args.out_dir, cfg, gt_dir=args.gt, gt_margin_m=args.gt_margin, gt_min_pixels=args.gt_min_pixels)
+        metrics_path, report_path = write_report(args.out_dir, cfg, gt_dir=args.gt, gt_margin_m=args.gt_margin, gt_min_pixels=args.gt_min_pixels,
+                                                  gt_reference=args.gt_reference)
     except (ValueError, OSError) as exc:
         ap.error(str(exc))
     print(f"metrics: {metrics_path}\nreport:  {report_path}")
