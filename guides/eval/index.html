@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/favicon-for-light-tab.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -1048,6 +1048,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Scoring against simulator ground truth">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-hand-checked-reference-for-the-scene" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A hand-checked reference for the scene
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1771,6 +1788,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Scoring against simulator ground truth">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-hand-checked-reference-for-the-scene" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A hand-checked reference for the scene
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1912,7 +1946,7 @@
 <p><code>as_deployed</code> is exactly what <code>python -m rtsm --replay</code> / <code>--bag</code> does, so a run on <code>recordings/session1</code> reproduces the G1-B anchor (124 objects / 65 confirmed at 53 processed frames, fingerprint <code>ad6f71a5b89c8506</code>). Under <code>dense</code> and <code>every_frame</code> every view-based number in the report is also given <strong>masked</strong> — restricted to the frames the deployed gate would have admitted — so the observation metrics can be read at either cadence. The keyframe rule under <code>every_frame</code> stays the interval rule on purpose: the memory's position update trusts keyframes far more than other frames, so making every frame a keyframe (or none) would change what the memory does, not only how often it looks. The report always states the cadence that produced its numbers.</p>
 <h2 id="the-run-directory">The run directory<a class="headerlink" href="#the-run-directory" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>eval_output/&lt;input&gt;-&lt;mode&gt;-&lt;stamp&gt;/
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>  resolved.json      the resolved settings, cadence, config fingerprint, commit (+ dirty flag and diff digest), versions, the model files the config names (size, sha256, or exists: false), the hub model ids, the compute (gpu, cuda, device_model, power_mode), the pacing (speed), the ingest policy as configured and as resolved, and gt_dir (the ground-truth sidecar the run was scored against, or null)
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>  resolved.json      the resolved settings, cadence, config fingerprint, commit (+ dirty flag and diff digest), versions, the model files the config names (size, sha256, or exists: false), the hub model ids, the compute (gpu, cuda, device_model, power_mode), the pacing (speed), the ingest policy as configured and as resolved, and gt_dir / gt_reference (the ground-truth sidecar the run was scored against and the hand-checked reference applied to it, or null)
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>  bag_probe.json     (bags) topics, pose source, registration
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>  repeats.json       fingerprints / counts / wall time per run, identical_fingerprints, aborted (per run: null, max_wall_s or source_error)
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>  metrics.json       every metric per run + the aggregate with floors; per-object / per-cluster / per-frame records; with --gt, a gt block per run (the match of every RTSM object, the observable true objects, the label confusion) and gt.* scalars in the aggregate
@@ -2023,20 +2057,34 @@
 <li><strong>detection</strong>: per processed frame, the detector's 2-D boxes against the true objects' boxes at IoU 0.3.</li>
 </ul>
 <p>The match rule is geometry only: an RTSM object is assigned to the smallest true box within 0.15 m of its position, preferring props that were in view in a frame where the object was observed; labels never take part, so the label numbers are not circular. A true object is <em>observable</em> when it covers at least 1000 pixels in at least two processed frames. Three caveats: the true class names come from the scene's prop names through the bridge's label table, not from a human annotation; the scene labels props but not walls, floors or ceilings, so an object on no labelled prop may still sit on real geometry and the precision numbers are lower bounds; and an RTSM position that lies within the margin of a small prop sitting on a large one is assigned to the small prop. <code>rtsm report --gt-margin M --gt-min-pixels PX</code> rescores with other thresholds.</p>
+<h3 id="a-hand-checked-reference-for-the-scene">A hand-checked reference for the scene<a class="headerlink" href="#a-hand-checked-reference-for-the-scene" title="Permanent link">&para;</a></h3>
+<p>A simulator knows geometry, not names. The sidecar's classes come from a table over the scene's prop names, and a scene often builds one piece of furniture from several prims (a reception desk as two straight pieces and two corners). A reference file, checked once by a person against renders of the props, corrects that before scoring:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nt">schema</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nt">scene</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Isaac/Environments/Office/office.usd</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="nt">objects</span><span class="p">:</span><span class="w">                                  </span><span class="c1"># prim path -&gt; what a person calls it</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">  </span><span class="nt">/Root/SM_Sofa9_331</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">class</span><span class="p">:</span><span class="w"> </span><span class="nv">sofa</span><span class="p p-Indicator">,</span><span class="nt"> status</span><span class="p">:</span><span class="w"> </span><span class="nv">confirmed</span><span class="p p-Indicator">}</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">  </span><span class="nt">/Root/SM_PaperTablet5</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">status</span><span class="p">:</span><span class="w"> </span><span class="nv">ignore</span><span class="p p-Indicator">}</span><span class="w"> </span><span class="c1"># a sheet of paper: not an object, never scored</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="nt">groups</span><span class="p">:</span><span class="w">                                   </span><span class="c1"># several prims that are one object</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">  </span><span class="nt">reception_desk_1</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">class</span><span class="p">:</span><span class="w"> </span><span class="nv">desk</span><span class="p p-Indicator">,</span><span class="nt"> status</span><span class="p">:</span><span class="w"> </span><span class="nv">corrected</span><span class="p p-Indicator">,</span><span class="nt"> members</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">/Root/SM_ReceptionTableStraight4_460</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">/Root/SM_ReceptionTableStraight5</span><span class="p p-Indicator">]}</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>rtsm<span class="w"> </span><span class="nb">eval</span><span class="w"> </span>recording_bag/<span class="w"> </span>--gt<span class="w"> </span>recording_gt/<span class="w"> </span>--gt-reference<span class="w"> </span>office.reference.yaml
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>rtsm<span class="w"> </span>report<span class="w"> </span>eval_output/&lt;dir&gt;/<span class="w"> </span>--gt-reference<span class="w"> </span>office.reference.yaml
+</code></pre></div>
+<p><code>status</code> is <code>confirmed</code> or <code>corrected</code> (hand-checked), <code>unverified</code> (looked at, could not tell) or <code>ignore</code>. Props the file does not name keep the sidecar's class and count as unverified. A group is matched by any of its members' boxes, is observable by its members' summed pixels, and counts once for recall and duplicates. An RTSM object on an ignored prop is neither a match nor a phantom: it leaves the precision denominators (<code>gt.objects.n_on_ignored</code>). Label agreement is reported per RTSM object, over every matched pair and over the hand-checked objects alone (<code>gt.labels_verified.*</code>), and per true object (<code>gt.labels_by_truth.*</code>: does the object have at least one RTSM object with an agreeing label), which a fragmented object cannot dominate; the hand-checked per-true-object number is the one to quote. Without a reference file nothing changes.</p>
 <h2 id="your-own-detector">Your own detector<a class="headerlink" href="#your-own-detector" title="Permanent link">&para;</a></h2>
 <p>If the bag already carries a detector's output as a <code>vision_msgs/msg/Detection2DArray</code> (or <code>Detection3DArray</code>) topic, RTSM can run on <em>those</em> detections instead of its own: the memory, the ledgers and the report are then about your detector.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>rtsm<span class="w"> </span><span class="nb">eval</span><span class="w"> </span>my_bag<span class="w"> </span>--set<span class="w"> </span>segmentation.backend<span class="o">=</span>external<span class="w">                       </span><span class="c1"># the detections topic is auto-discovered</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>rtsm<span class="w"> </span><span class="nb">eval</span><span class="w"> </span>my_bag<span class="w"> </span>--set<span class="w"> </span>segmentation.backend<span class="o">=</span>external<span class="w"> </span>--set<span class="w"> </span>io.bag.topics.detections<span class="o">=</span>/perception/detections
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>rtsm<span class="w"> </span><span class="nb">eval</span><span class="w"> </span>my_bag<span class="w"> </span>--set<span class="w"> </span>segmentation.backend<span class="o">=</span>external<span class="w">                       </span><span class="c1"># the detections topic is auto-discovered</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>rtsm<span class="w"> </span><span class="nb">eval</span><span class="w"> </span>my_bag<span class="w"> </span>--set<span class="w"> </span>segmentation.backend<span class="o">=</span>external<span class="w"> </span>--set<span class="w"> </span>io.bag.topics.detections<span class="o">=</span>/perception/detections
 </code></pre></div>
 <p>How it works: the bag reader pairs each RGB frame with the detections message nearest in stamp (within <code>io.bag.pair_tolerance_s</code>; detectors publish after the image, so a frame waits up to a second for its message), the <code>external</code> backend turns the boxes into instance masks (the pixels within <code>segmentation.external.depth_band_m</code> of the box's median depth, or the box itself without depth), labels are the top hypothesis of each detection, CLIP embeddings are computed by RTSM from the crops exactly as for its own detectors, and everything downstream is unchanged. The <code>vision_msgs</code> definitions ship with RTSM (both the ROS 2 and the ROS 1 layouts), so a bag without embedded message definitions still reads. 3-D boxes are projected into the image through the bag's TF at the stamp and the camera intrinsics.</p>
 <p>Scores: a detector that reports no confidence (the 2026 VLM detectors, for instance) is a first-class case. Its labels are stored with <code>segmentation.external.unscored_label_prior</code>, the observation ledger records <code>score: null</code> for them, and the report header says <code>scores: absent</code> so no label-confidence number is read as measured. The header always names the detector the numbers came from: our backend, or the topic and message type, with how many frames had detections and how many messages matched no frame.</p>
 <p>Not supported in v1: masks from the detector (boxes only; a mask-refiner slot exists but only <code>none</code> is implemented), tracks (ids are carried, not used), proprietary formats (write an adapter against <code>rtsm.io.detections.DetectionsAdapter</code> and register it). <code>scripts/export_detections.py</code> writes a bag with RTSM's own detections as such a topic, which is how the path is gated and a demonstration of the format.</p>
 <h2 id="options">Options<a class="headerlink" href="#options" title="Permanent link">&para;</a></h2>
-<p><code>--mode</code>, <code>--repeats</code>, <code>--out</code>, <code>--label</code>, <code>--max-frames</code> (bag inputs), <code>--max-wall-s</code> (abort a run and record it), <code>--speed</code> (pace the input at this multiple of its recorded rate; unset = as fast as the queue accepts), <code>--no-report</code>, <code>--save-crops</code> (write each object's JPEG snapshots into <code>run_N/crops/</code>, for report renderers), <code>--save-masks</code> (each selected candidate's mask on its <code>obs</code> line as COCO compressed RLE, for label export; about 0.3–2 KB per observation), <code>--gt DIR</code> (score every repeat against a simulator ground-truth sidecar; see above), plus the usual <code>--config</code> / <code>--profile</code> / <code>--set</code> overrides. Defaults live in the <code>eval:</code> block of the configuration.</p>
+<p><code>--mode</code>, <code>--repeats</code>, <code>--out</code>, <code>--label</code>, <code>--max-frames</code> (bag inputs), <code>--max-wall-s</code> (abort a run and record it), <code>--speed</code> (pace the input at this multiple of its recorded rate; unset = as fast as the queue accepts), <code>--no-report</code>, <code>--save-crops</code> (write each object's JPEG snapshots into <code>run_N/crops/</code>, for report renderers), <code>--save-masks</code> (each selected candidate's mask on its <code>obs</code> line as COCO compressed RLE, for label export; about 0.3–2 KB per observation), <code>--gt DIR</code> (score every repeat against a simulator ground-truth sidecar; see above), <code>--gt-reference FILE</code> (with <code>--gt</code>: a hand-checked reference for the scene), plus the usual <code>--config</code> / <code>--profile</code> / <code>--set</code> overrides. Defaults live in the <code>eval:</code> block of the configuration.</p>
 <h2 id="timing-run">Timing run<a class="headerlink" href="#timing-run" title="Permanent link">&para;</a></h2>
 <p><code>rtsm eval RECORDING --speed 1.0 --set ingest.policy=latest</code> plays the recording at its own rate through the deployed lanes, so the frames the pipeline cannot keep up with are superseded exactly as on the robot. The receiver lines carry the lane drops and the transport's arrival stamps (<code>t_arrival_mono</code>, <code>t_arrival_wall_utc</code>), the dequeue line the queue wait, the frame line the stage timings; <code>resolved.json</code> names the GPU and the CUDA version torch reports, the device model and, on a Jetson, the power mode, so a latency number is tied to the machine that produced it. The memory such a run builds is the deployed one, not the lossless one: compare timing runs with timing runs. Without <code>--speed</code> a non-lossless policy drops at the reader's pace, which means nothing; the run warns. The pace is an absolute schedule from the first frame, and <code>summary.json</code>'s <code>source.pace</code> says whether it was held (<code>late_frames</code>, <code>max_lag_s</code>): a bz2-compressed bag (the TUM distribution) decompresses slower than real time on most machines, so its "1×" is not 1× and the run says so; convert such bags once (<code>rosbags-convert</code>) before a timing run.</p>
 <h2 id="for-tooling-built-on-the-run-directory">For tooling built on the run directory<a class="headerlink" href="#for-tooling-built-on-the-run-directory" title="Permanent link">&para;</a></h2>
-<p>Other tools, including Calabi's paid compare, build on three things that are versioned and changelogged: the run-directory layout above, the ledger schema (5) and the <code>metrics_schema</code> in <code>metrics.json</code>, and the modules <code>rtsm.evaluation.metrics</code> (<code>MetricParams</code>, <code>compute_metrics</code>, <code>object_tracks</code>, <code>leader_clusters</code>), <code>rtsm.evaluation.report</code> (<code>run_dirs</code>, <code>run_metrics</code>, <code>aggregate</code>, <code>render_markdown</code>, <code>write_report</code>), <code>rtsm.evaluation.gt_scorer</code> (<code>load_sidecar</code>, <code>GtParams</code>, <code>score_run</code>; the <code>gt</code> block and its <code>gt.*</code> scalars) and <code>rtsm.evaluation.ledger</code> (<code>read_events</code>, <code>by_kind</code>). A computation a tool needs that is missing here belongs in these modules, not in the tool.</p>
+<p>Other tools, including Calabi's paid compare, build on three things that are versioned and changelogged: the run-directory layout above, the ledger schema (5) and the <code>metrics_schema</code> in <code>metrics.json</code>, and the modules <code>rtsm.evaluation.metrics</code> (<code>MetricParams</code>, <code>compute_metrics</code>, <code>object_tracks</code>, <code>leader_clusters</code>), <code>rtsm.evaluation.report</code> (<code>run_dirs</code>, <code>run_metrics</code>, <code>aggregate</code>, <code>render_markdown</code>, <code>write_report</code>), <code>rtsm.evaluation.gt_scorer</code> (<code>load_sidecar</code>, <code>load_reference</code>, <code>apply_reference</code>, <code>GtParams</code>, <code>score_run</code>; the <code>gt</code> block and its <code>gt.*</code> scalars) and <code>rtsm.evaluation.ledger</code> (<code>read_events</code>, <code>by_kind</code>). A computation a tool needs that is missing here belongs in these modules, not in the tool.</p>
 
 
 
