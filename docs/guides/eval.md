@@ -37,7 +37,7 @@ rtsm report eval_output/fr3                             # regenerate metrics.jso
 
 ```
 eval_output/<input>-<mode>-<stamp>/
-  resolved.json      the resolved settings, cadence, config fingerprint, commit (+ dirty flag and diff digest), versions, the model files the config names (size, sha256, or exists: false), the hub model ids, the compute (gpu, cuda, device_model, power_mode), the pacing (speed), the ingest policy as configured and as resolved, and gt_dir (the ground-truth sidecar the run was scored against, or null)
+  resolved.json      the resolved settings, cadence, config fingerprint, commit (+ dirty flag and diff digest), versions, the model files the config names (size, sha256, or exists: false), the hub model ids, the compute (gpu, cuda, device_model, power_mode), the pacing (speed), the ingest policy as configured and as resolved, and gt_dir / gt_reference (the ground-truth sidecar the run was scored against and the hand-checked reference applied to it, or null)
   bag_probe.json     (bags) topics, pose source, registration
   repeats.json       fingerprints / counts / wall time per run, identical_fingerprints, aborted (per run: null, max_wall_s or source_error)
   metrics.json       every metric per run + the aggregate with floors; per-object / per-cluster / per-frame records; with --gt, a gt block per run (the match of every RTSM object, the observable true objects, the label confusion) and gt.* scalars in the aggregate
@@ -96,6 +96,27 @@ The report gains a "Ground truth" section and `metrics.json` the `gt.*` scalars,
 
 The match rule is geometry only: an RTSM object is assigned to the smallest true box within 0.15 m of its position, preferring props that were in view in a frame where the object was observed; labels never take part, so the label numbers are not circular. A true object is *observable* when it covers at least 1000 pixels in at least two processed frames. Three caveats: the true class names come from the scene's prop names through the bridge's label table, not from a human annotation; the scene labels props but not walls, floors or ceilings, so an object on no labelled prop may still sit on real geometry and the precision numbers are lower bounds; and an RTSM position that lies within the margin of a small prop sitting on a large one is assigned to the small prop. `rtsm report --gt-margin M --gt-min-pixels PX` rescores with other thresholds.
 
+### A hand-checked reference for the scene
+
+A simulator knows geometry, not names. The sidecar's classes come from a table over the scene's prop names, and a scene often builds one piece of furniture from several prims (a reception desk as two straight pieces and two corners). A reference file, checked once by a person against renders of the props, corrects that before scoring:
+
+```yaml
+schema: 1
+scene: Isaac/Environments/Office/office.usd
+objects:                                  # prim path -> what a person calls it
+  /Root/SM_Sofa9_331: {class: sofa, status: confirmed}
+  /Root/SM_PaperTablet5: {status: ignore} # a sheet of paper: not an object, never scored
+groups:                                   # several prims that are one object
+  reception_desk_1: {class: desk, status: corrected, members: [/Root/SM_ReceptionTableStraight4_460, /Root/SM_ReceptionTableStraight5]}
+```
+
+```bash
+rtsm eval recording_bag/ --gt recording_gt/ --gt-reference office.reference.yaml
+rtsm report eval_output/<dir>/ --gt-reference office.reference.yaml
+```
+
+`status` is `confirmed` or `corrected` (hand-checked), `unverified` (looked at, could not tell) or `ignore`. Props the file does not name keep the sidecar's class and count as unverified. A group is matched by any of its members' boxes, is observable by its members' summed pixels, and counts once for recall and duplicates. An RTSM object on an ignored prop is neither a match nor a phantom: it leaves the precision denominators (`gt.objects.n_on_ignored`). Label agreement is reported per RTSM object, over every matched pair and over the hand-checked objects alone (`gt.labels_verified.*`), and per true object (`gt.labels_by_truth.*`: does the object have at least one RTSM object with an agreeing label), which a fragmented object cannot dominate; the hand-checked per-true-object number is the one to quote. Without a reference file nothing changes.
+
 ## Your own detector
 
 If the bag already carries a detector's output as a `vision_msgs/msg/Detection2DArray` (or `Detection3DArray`) topic, RTSM can run on *those* detections instead of its own: the memory, the ledgers and the report are then about your detector.
@@ -113,7 +134,7 @@ Not supported in v1: masks from the detector (boxes only; a mask-refiner slot ex
 
 ## Options
 
-`--mode`, `--repeats`, `--out`, `--label`, `--max-frames` (bag inputs), `--max-wall-s` (abort a run and record it), `--speed` (pace the input at this multiple of its recorded rate; unset = as fast as the queue accepts), `--no-report`, `--save-crops` (write each object's JPEG snapshots into `run_N/crops/`, for report renderers), `--save-masks` (each selected candidate's mask on its `obs` line as COCO compressed RLE, for label export; about 0.3–2 KB per observation), `--gt DIR` (score every repeat against a simulator ground-truth sidecar; see above), plus the usual `--config` / `--profile` / `--set` overrides. Defaults live in the `eval:` block of the configuration.
+`--mode`, `--repeats`, `--out`, `--label`, `--max-frames` (bag inputs), `--max-wall-s` (abort a run and record it), `--speed` (pace the input at this multiple of its recorded rate; unset = as fast as the queue accepts), `--no-report`, `--save-crops` (write each object's JPEG snapshots into `run_N/crops/`, for report renderers), `--save-masks` (each selected candidate's mask on its `obs` line as COCO compressed RLE, for label export; about 0.3–2 KB per observation), `--gt DIR` (score every repeat against a simulator ground-truth sidecar; see above), `--gt-reference FILE` (with `--gt`: a hand-checked reference for the scene), plus the usual `--config` / `--profile` / `--set` overrides. Defaults live in the `eval:` block of the configuration.
 
 ## Timing run
 
@@ -121,4 +142,4 @@ Not supported in v1: masks from the detector (boxes only; a mask-refiner slot ex
 
 ## For tooling built on the run directory
 
-Other tools, including Calabi's paid compare, build on three things that are versioned and changelogged: the run-directory layout above, the ledger schema (5) and the `metrics_schema` in `metrics.json`, and the modules `rtsm.evaluation.metrics` (`MetricParams`, `compute_metrics`, `object_tracks`, `leader_clusters`), `rtsm.evaluation.report` (`run_dirs`, `run_metrics`, `aggregate`, `render_markdown`, `write_report`), `rtsm.evaluation.gt_scorer` (`load_sidecar`, `GtParams`, `score_run`; the `gt` block and its `gt.*` scalars) and `rtsm.evaluation.ledger` (`read_events`, `by_kind`). A computation a tool needs that is missing here belongs in these modules, not in the tool.
+Other tools, including Calabi's paid compare, build on three things that are versioned and changelogged: the run-directory layout above, the ledger schema (5) and the `metrics_schema` in `metrics.json`, and the modules `rtsm.evaluation.metrics` (`MetricParams`, `compute_metrics`, `object_tracks`, `leader_clusters`), `rtsm.evaluation.report` (`run_dirs`, `run_metrics`, `aggregate`, `render_markdown`, `write_report`), `rtsm.evaluation.gt_scorer` (`load_sidecar`, `load_reference`, `apply_reference`, `GtParams`, `score_run`; the `gt` block and its `gt.*` scalars) and `rtsm.evaluation.ledger` (`read_events`, `by_kind`). A computation a tool needs that is missing here belongs in these modules, not in the tool.

@@ -78,6 +78,7 @@ class EvalOptions:
     speed: Optional[float] = None            # pace the input at this multiple of its recorded rate (None = as fast as the queue accepts)
     save_masks: bool = False                 # each selected candidate's mask on its obs line as COCO compressed RLE (diagnostics.save_masks)
     gt_dir: Optional[str] = None             # a simulator ground-truth sidecar (rtsm-isaacsim schema 1) to score every repeat against
+    gt_reference: Optional[str] = None       # a hand-checked reference for the sidecar's scene (class overrides, ignores, groups)
 
 
 @dataclass
@@ -118,6 +119,7 @@ class ResolvedEval:
     power_mode: Optional[str] = None         # a Jetson's nvpmodel status line ("pmode:0000 fmode:quiet"); None elsewhere
     save_masks: bool = False                 # the obs lines carry each selected candidate's mask as COCO compressed RLE (ledger schema 4)
     gt_dir: Optional[str] = None             # the ground-truth sidecar the report scores against (absolute path), None = no truth
+    gt_reference: Optional[str] = None       # the hand-checked reference applied to it (absolute path), None = the sidecar as written
 
 
 def input_kind(path: str | os.PathLike) -> str:
@@ -324,6 +326,7 @@ def resolve_eval(cfg: dict, opts: EvalOptions) -> ResolvedEval:
         speed=speed, policy_configured=str(lane_cfg.configured_policy), **_platform_facts(),
         save_masks=bool(opts.save_masks or diag.get("save_masks", False)),
         gt_dir=(str(Path(opts.gt_dir).resolve()) if opts.gt_dir else None),
+        gt_reference=(str(Path(opts.gt_reference).resolve()) if opts.gt_reference else None),
     )
 
 
@@ -644,9 +647,11 @@ def run_eval(cfg: dict, opts: EvalOptions, *, models: Any = None, load_models: O
     (out_dir / "resolved.json").write_text(json.dumps(asdict(resolved), indent=1, default=str), encoding="utf-8")
     if resolved.gt_dir:
         # the sidecar is read before the models load: a bad path costs seconds, not a model load
-        from rtsm.evaluation.gt_scorer import load_sidecar
+        from rtsm.evaluation.gt_scorer import apply_reference, load_reference, load_sidecar
         try:
             sc = load_sidecar(resolved.gt_dir)
+            if resolved.gt_reference:
+                sc = apply_reference(sc, load_reference(resolved.gt_reference))
         except (OSError, ValueError, KeyError) as e:
             raise ValueError(f"ground truth refused: {e}") from e
         logger.info("[eval] ground truth: %s (%d labelled objects, %d with a box, %d frames)", resolved.gt_dir, sc.n_labelled, len(sc.objects), len(sc.frames))
@@ -721,6 +726,8 @@ def build_parser():
     ap.add_argument("--gt", type=str, default=None, metavar="DIR",
                     help="score every repeat against a simulator ground-truth sidecar (objects.json + gt.jsonl + meta.json, as rtsm-isaacsim writes it): "
                          "precision, recall, duplicates, position error, re-identification and label agreement against the truth, in metrics.json (gt.*) and the report")
+    ap.add_argument("--gt-reference", type=str, default=None, metavar="FILE",
+                    help="with --gt: a hand-checked reference for the scene (yaml): class overrides, props to ignore, groups of prims scored as one object")
     add_config_arguments(ap)
     return ap
 
@@ -746,11 +753,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         speed=args.speed,
         save_masks=bool(getattr(args, "save_masks", False)),
         gt_dir=args.gt,
+        gt_reference=args.gt_reference,
     )
     if not Path(opts.input).exists():
         ap.error(f"input not found: {opts.input}")
     if opts.gt_dir and not Path(opts.gt_dir).is_dir():
         ap.error(f"--gt is not a directory: {opts.gt_dir}")
+    if opts.gt_reference and not opts.gt_dir:
+        ap.error("--gt-reference needs --gt")
+    if opts.gt_reference and not Path(opts.gt_reference).is_file():
+        ap.error(f"--gt-reference not found: {opts.gt_reference}")
     if opts.repeats < 1:
         ap.error("--repeats must be >= 1")
     try:
