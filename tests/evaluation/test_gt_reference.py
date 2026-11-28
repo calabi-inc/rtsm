@@ -125,6 +125,11 @@ def test_synonyms_read_both_ways_and_bed_is_not_a_sofa():
     assert G.label_agreement("couch", "sofa", G.DEFAULT_SYNONYMS) == "synonym"                  # only the reverse entry exists
     assert G.label_agreement("sofa", "bed", G.DEFAULT_SYNONYMS) == "none"
     assert G.label_agreement("bin", "box", G.DEFAULT_SYNONYMS) == "none"
+    # classes a hand-checked reference introduced: a signpost named an information desk is not a desk
+    assert G.label_agreement("information desk", "sign", G.DEFAULT_SYNONYMS) == "synonym"
+    assert G.label_agreement("information desk", "desk", G.DEFAULT_SYNONYMS) == "none"
+    assert G.label_agreement("clipboard", "papers", G.DEFAULT_SYNONYMS) == "synonym"
+    assert G.label_agreement("fire cabinet", "cabinet", G.DEFAULT_SYNONYMS) == "synonym"
 
 
 @pytest.mark.parametrize("body, needle", [

@@ -48,7 +48,10 @@ VERIFIED = ("confirmed", "corrected")
 # and plural/singular variants are accepted without the map.
 DEFAULT_SYNONYMS: Dict[str, Set[str]] = {
     "table": {"desk", "dining table", "coffee table", "side table", "work table", "counter", "workbench"},
-    "desk": {"table", "reception desk", "information desk", "counter", "work table", "workbench", "office desk"},
+    "desk": {"table", "reception desk", "counter", "work table", "workbench", "office desk"},
+    "information desk": {"sign", "signpost", "signboard", "information sign", "information board", "kiosk", "directory"},
+    "fire cabinet": {"fire hose cabinet", "fire extinguisher cabinet", "fire extinguisher", "fire box", "cabinet"},
+    "clipboard": {"paper", "papers", "document", "notepad", "sheet of paper", "paper tablet"},
     "chair": {"armchair", "office chair", "stool", "seat", "swivel chair", "bar stool"},
     "sofa": {"couch", "loveseat", "settee"},
     "shelf": {"bookshelf", "bookcase", "cabinet", "cupboard", "locker", "rack", "drawer", "dresser", "shelving", "file cabinet"},
