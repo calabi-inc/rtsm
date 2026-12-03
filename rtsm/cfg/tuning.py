@@ -58,8 +58,10 @@ CONTROLS = (
     Control("staging.centroid_min_valid", .25, ("pollution",),
             "Minimum valid-depth fraction before a 3D centroid is computed.",
             maximum=1),
-    Control("filters.depth.sigma_max_m", .35, ("pollution",),
-            "Despite the name, compares depth quantile spread in metres, not a calibrated standard deviation.",
+    Control("filters.depth.sigma_max_m", .35, ("missing", "pollution"),
+            "Despite the name, compares depth quantile spread in metres, not a calibrated standard deviation. "
+            "It is the deepest mask along the view that passes: lower drops furniture seen at an angle, "
+            "higher admits masks that leak onto the background.",
             minimum=.000001),
     Control("staging.topk_preclip", 5, ("missing", "latency"),
             "Caps candidates encoded by CLIP after scoring/dedup. Lower saves that work, not segmentation work.",
