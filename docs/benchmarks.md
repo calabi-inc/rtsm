@@ -13,6 +13,9 @@ All figures are from the code after release 0.3.1 unless a row says 0.3.1. That 
 
 `recordings/session1` (an iPhone recording made with Calabi Lens: 240 frames over 75.8 s, RGB 1920x1440, LiDAR depth 256x192) replayed at its original rate. Both backends process the same 53 frames through the same pipeline; the first five are left out of the statistics.
 
+!!! note "Measured before the depth-spread limit changed"
+    The figures on this page were measured with the mask filter's depth-spread limit (`filters.depth.sigma_max_m`) at 0.50 m. The packaged limit is 2.0 m now (see [Mask Heuristics](concepts/perception-pipeline.md#2-mask-heuristics)). On this recording under `grounded_sam2`, a lossless replay with [`rtsm eval`](guides/eval.md) (two replays per limit, same machine, the first five frames left out) passes 25.7 masks per frame through the filter instead of 22.0 and takes about 9 % longer per frame: mask statistics 108 → 134 ms, embedding stage 23 → 32 ms, the whole frame 402 and 428 ms at 0.50 m against 441 and 466 ms at 2.0 m. The memory ends with 146 objects, 73 confirmed, instead of 149 and 71. The `dual` backend, the figures at the recording's own rate and the edge section were not re-measured.
+
 ### Backend Comparison
 
 | Metric | dual (FastSAM + YOLOE) | grounded_sam2 (GDINO + SAM2) |

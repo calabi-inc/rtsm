@@ -296,7 +296,11 @@ filters:
   depth:
     z_min_m: 0.2
     z_max_m: 8.0
-    sigma_max_m: 0.50             # loosened from 0.25 - allow reflective/multi-plane objects (TVs, glass)
+    # Hard reject on the depth a mask spans along the view: 90th minus 10th percentile of its depth, in metres
+    # (not a standard deviation). 2.0 admits furniture seen at an angle (a sofa end-on, a plant in front of a
+    # wall), which 0.50 dropped; a mask that leaks from a near object onto a far background is still dropped.
+    # Tighten it for small objects on a cluttered background.
+    sigma_max_m: 2.0
 
 structure:
   enable: true

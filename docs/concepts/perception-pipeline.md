@@ -67,10 +67,13 @@ Heuristic filters remove unsuitable masks using depth and geometric information:
 | Min area | Remove noise/tiny fragments (hard reject) | `filters.min_area_px` (500) |
 | Depth range | Depth outside the range counts as invalid | `filters.depth.z_min_m` / `z_max_m` |
 | Depth validity | Reject masks with too little valid depth after edge erosion (hard reject) | `staging.depth_valid_min` (0.02), `staging.depth_erode_px` (1) |
-| Depth spread | Reject noisy depth regions (hard reject) | `filters.depth.sigma_max_m` (0.50) |
+| Depth spread | Reject masks that span more depth along the view than the limit, such as a mask that leaks from an object onto a far background (hard reject) | `filters.depth.sigma_max_m` (2.0) |
 | 3D centroid | Minimum valid depth before a 3D centroid is computed | `staging.centroid_min_valid` (0.05) |
 | Coverage / border | Rank down wall-sized or edge-touching masks (soft, see Top-K) | `staging.w_coverage`, `coverage_soft_cap`, `w_coverage_oversize`, `w_border_fraction` |
 | Planarity | Detect and score planar surfaces | `planarity.*` |
+
+!!! note "The depth-spread limit is an object-size assumption"
+    The spread is the 90th minus the 10th percentile of the depth under the eroded mask, in metres (the key says `sigma`; it is not a standard deviation). It is the deepest mask, along the view, that the filter lets through. A sofa seen along its length spans about 1.6 m; a plant in front of a wall spans the distance to the wall. Up to release 0.3.1 the limit was 0.50 m, which fits objects on a table and drops furniture seen at an angle; it is 2.0 m now. A mask that leaks from a near object onto a far background is still dropped, and `staging.w_depth_spread` still ranks compact masks ahead of deep ones in the top-K selection (its penalty grows with the spread up to 1 m). The limit does little in a room, where nothing lies far behind an object: on three real indoor recordings under 1 % of the masks span more than 2 m. It matters in halls and corridors. For small objects on a cluttered background, tighten the limit with `--set filters.depth.sigma_max_m=0.5` and compare the two replays with [`rtsm eval`](../guides/eval.md).
 
 !!! note "Heuristics cost varies by backend"
     The statistics of a mask are computed on its bounding box, so their cost follows the pixels the masks cover. SAM2 returns masks at the frame's resolution, FastSAM and YOLOE at a 640-px side unless `retina_masks` is on: on the 1920x1440 benchmark recording the stage takes 91 ms under `grounded_sam2` and 26 ms under `dual`. Up to release 0.3.1 it passed over the whole frame for every mask (553 and 55 ms on the same recording).

@@ -510,7 +510,7 @@ filters:
   depth:
     z_min_m: 0.2                 # depth outside this range counts as invalid
     z_max_m: 8.0
-    sigma_max_m: 0.50            # hard reject: max depth spread (metres)
+    sigma_max_m: 2.0             # hard reject: max depth spread, p90 minus p10 of the mask's depth (metres)
 
 staging:
   depth_erode_px: 1              # erode mask edges before depth statistics
