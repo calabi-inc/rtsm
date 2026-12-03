@@ -2011,8 +2011,8 @@ frame and skips black, blank, or depth-less frames. Skips are counted as
 </tr>
 <tr>
 <td>Depth spread</td>
-<td>Reject noisy depth regions (hard reject)</td>
-<td><code>filters.depth.sigma_max_m</code> (0.50)</td>
+<td>Reject masks that span more depth along the view than the limit, such as a mask that leaks from an object onto a far background (hard reject)</td>
+<td><code>filters.depth.sigma_max_m</code> (2.0)</td>
 </tr>
 <tr>
 <td>3D centroid</td>
@@ -2031,6 +2031,10 @@ frame and skips black, blank, or depth-less frames. Skips are counted as
 </tr>
 </tbody>
 </table>
+<div class="admonition note">
+<p class="admonition-title">The depth-spread limit is an object-size assumption</p>
+<p>The spread is the 90th minus the 10th percentile of the depth under the eroded mask, in metres (the key says <code>sigma</code>; it is not a standard deviation). It is the deepest mask, along the view, that the filter lets through. A sofa seen along its length spans about 1.6 m; a plant in front of a wall spans the distance to the wall. Up to release 0.3.1 the limit was 0.50 m, which fits objects on a table and drops furniture seen at an angle; it is 2.0 m now. A mask that leaks from a near object onto a far background is still dropped, and <code>staging.w_depth_spread</code> still ranks compact masks ahead of deep ones in the top-K selection (its penalty grows with the spread up to 1 m). The limit does little in a room, where nothing lies far behind an object: on three real indoor recordings under 1 % of the masks span more than 2 m. It matters in halls and corridors. For small objects on a cluttered background, tighten the limit with <code>--set filters.depth.sigma_max_m=0.5</code> and compare the two replays with <a href="../../guides/eval/"><code>rtsm eval</code></a>.</p>
+</div>
 <div class="admonition note">
 <p class="admonition-title">Heuristics cost varies by backend</p>
 <p>The statistics of a mask are computed on its bounding box, so their cost follows the pixels the masks cover. SAM2 returns masks at the frame's resolution, FastSAM and YOLOE at a 640-px side unless <code>retina_masks</code> is on: on the 1920x1440 benchmark recording the stage takes 91 ms under <code>grounded_sam2</code> and 26 ms under <code>dual</code>. Up to release 0.3.1 it passed over the whole frame for every mask (553 and 55 ms on the same recording).</p>

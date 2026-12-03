@@ -2237,6 +2237,10 @@
 <hr />
 <h2 id="workstation-rtx-5090">Workstation: RTX 5090<a class="headerlink" href="#workstation-rtx-5090" title="Permanent link">&para;</a></h2>
 <p><code>recordings/session1</code> (an iPhone recording made with Calabi Lens: 240 frames over 75.8 s, RGB 1920x1440, LiDAR depth 256x192) replayed at its original rate. Both backends process the same 53 frames through the same pipeline; the first five are left out of the statistics.</p>
+<div class="admonition note">
+<p class="admonition-title">Measured before the depth-spread limit changed</p>
+<p>The figures on this page were measured with the mask filter's depth-spread limit (<code>filters.depth.sigma_max_m</code>) at 0.50 m. The packaged limit is 2.0 m now (see <a href="../concepts/perception-pipeline/#2-mask-heuristics">Mask Heuristics</a>). On this recording under <code>grounded_sam2</code>, a lossless replay with <a href="../guides/eval/"><code>rtsm eval</code></a> (two replays per limit, same machine, the first five frames left out) passes 25.7 masks per frame through the filter instead of 22.0 and takes about 9 % longer per frame: mask statistics 108 → 134 ms, embedding stage 23 → 32 ms, the whole frame 402 and 428 ms at 0.50 m against 441 and 466 ms at 2.0 m. The memory ends with 146 objects, 73 confirmed, instead of 149 and 71. The <code>dual</code> backend, the figures at the recording's own rate and the edge section were not re-measured.</p>
+</div>
 <h3 id="backend-comparison">Backend Comparison<a class="headerlink" href="#backend-comparison" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
