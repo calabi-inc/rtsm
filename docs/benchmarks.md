@@ -16,6 +16,9 @@ All figures are from the code after release 0.3.1 unless a row says 0.3.1. That 
 !!! note "Measured before the depth-spread limit changed"
     The figures on this page were measured with the mask filter's depth-spread limit (`filters.depth.sigma_max_m`) at 0.50 m. The packaged limit is 2.0 m now (see [Mask Heuristics](concepts/perception-pipeline.md#2-mask-heuristics)). On this recording under `grounded_sam2`, a lossless replay with [`rtsm eval`](guides/eval.md) (two replays per limit, same machine, the first five frames left out) passes 25.7 masks per frame through the filter instead of 22.0 and takes about 9 % longer per frame: mask statistics 108 → 134 ms, embedding stage 23 → 32 ms, the whole frame 402 and 428 ms at 0.50 m against 441 and 466 ms at 2.0 m. The memory ends with 146 objects, 73 confirmed, instead of 149 and 71. The `dual` backend, the figures at the recording's own rate and the edge section were not re-measured.
 
+!!! note "Measured before the depth-spread weight changed"
+    The figures on this page were also measured with the depth-spread weight of the top-K score (`staging.w_depth_spread`) at -0.5. The packaged weight is 0.0 now (see [Top-K Selection](concepts/perception-pipeline.md#3-top-k-selection)). On this recording, replayed with [`rtsm eval`](guides/eval.md) with the frames taken as deployed (53 frames, one replay per value, the 2.0 m depth-spread limit), the memory ends with 124 objects, 70 confirmed, under `dual` (123 and 70 at -0.5) and with 147 objects, 72 confirmed, under `grounded_sam2` (146 and 73 at -0.5). The latencies, the top-K shares and the edge section were not re-measured.
+
 ### Backend Comparison
 
 | Metric | dual (FastSAM + YOLOE) | grounded_sam2 (GDINO + SAM2) |
