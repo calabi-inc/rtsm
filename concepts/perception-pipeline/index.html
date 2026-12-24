@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/favicon-for-light-tab.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -49,7 +49,7 @@
     
       <link rel="stylesheet" href="../../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -2047,11 +2047,15 @@ frame and skips black, blank, or depth-less frames. Skips are counted as
 <li>Coverage (mask area relative to frame)</li>
 <li>Depth validity (% of mask with valid depth)</li>
 <li>Border fraction (penalty for edge-touching)</li>
-<li>Depth spread (penalty for noisy depth)</li>
+<li>Depth spread (weight 0.0: it does not rank a mask down, see the note below)</li>
 <li>Structure score (planarity + geometry)</li>
 <li>Dual-confirmation boost (if applicable)</li>
 </ul>
 <p>Same-frame deduplication removes overlapping candidates before CLIP.</p>
+<div class="admonition note">
+<p class="admonition-title">Depth spread does not rank a mask down</p>
+<p>The weight of the depth spread in the score is <code>staging.w_depth_spread</code>, per metre of spread and capped at 1 m. It is 0.0: the filter's limit (<code>filters.depth.sigma_max_m</code>, section 2) decides which mask is too deep, and the ranking does not judge the spread a second time. Up to release 0.3.1 the weight was -0.5. A mask that passed the filter with a spread near 1 m, such as a sofa seen along its length or a plant in front of a wall, then scored half a point under a flat patch of floor, and a backend that returns more candidates than there are places could leave it without one. On three simulated walks through an office hall, scored against the simulator's truth (frames taken as deployed, one recording per walk; 23 / 29 / 27 props in view), <code>fastsam</code> stores 18 / 27 / 24 (13 / 28 / 20 before) and <code>dual</code> 17 / 28 / 24 (17 / 28 / 21 before); the default <code>grounded_sam2</code>, which had about 7 candidates a frame for the 15 places on walk B, stores the same 19 / 25 / 25 as before. <code>--set staging.w_depth_spread=-0.5</code> restores the old ranking.</p>
+</div>
 <hr />
 <h2 id="4-clip-encoding">4. CLIP Encoding<a class="headerlink" href="#4-clip-encoding" title="Permanent link">&para;</a></h2>
 <p>Each selected mask is:</p>

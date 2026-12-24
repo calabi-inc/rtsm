@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/favicon-for-light-tab.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -49,7 +49,7 @@
     
       <link rel="stylesheet" href="../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -2240,6 +2240,10 @@
 <div class="admonition note">
 <p class="admonition-title">Measured before the depth-spread limit changed</p>
 <p>The figures on this page were measured with the mask filter's depth-spread limit (<code>filters.depth.sigma_max_m</code>) at 0.50 m. The packaged limit is 2.0 m now (see <a href="../concepts/perception-pipeline/#2-mask-heuristics">Mask Heuristics</a>). On this recording under <code>grounded_sam2</code>, a lossless replay with <a href="../guides/eval/"><code>rtsm eval</code></a> (two replays per limit, same machine, the first five frames left out) passes 25.7 masks per frame through the filter instead of 22.0 and takes about 9 % longer per frame: mask statistics 108 → 134 ms, embedding stage 23 → 32 ms, the whole frame 402 and 428 ms at 0.50 m against 441 and 466 ms at 2.0 m. The memory ends with 146 objects, 73 confirmed, instead of 149 and 71. The <code>dual</code> backend, the figures at the recording's own rate and the edge section were not re-measured.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Measured before the depth-spread weight changed</p>
+<p>The figures on this page were also measured with the depth-spread weight of the top-K score (<code>staging.w_depth_spread</code>) at -0.5. The packaged weight is 0.0 now (see <a href="../concepts/perception-pipeline/#3-top-k-selection">Top-K Selection</a>). On this recording, replayed with <a href="../guides/eval/"><code>rtsm eval</code></a> with the frames taken as deployed (53 frames, one replay per value, the 2.0 m depth-spread limit), the memory ends with 124 objects, 70 confirmed, under <code>dual</code> (123 and 70 at -0.5) and with 147 objects, 72 confirmed, under <code>grounded_sam2</code> (146 and 73 at -0.5). The latencies, the top-K shares and the edge section were not re-measured.</p>
 </div>
 <h3 id="backend-comparison">Backend Comparison<a class="headerlink" href="#backend-comparison" title="Permanent link">&para;</a></h3>
 <table>

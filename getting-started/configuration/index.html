@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/favicon-for-light-tab.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -49,7 +49,7 @@
     
       <link rel="stylesheet" href="../../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -2915,8 +2915,9 @@ wall-sized or edge-touching mask is ranked down rather than dropped.</p>
 <a id="__codelineno-20-7" name="__codelineno-20-7" href="#__codelineno-20-7"></a><span class="w">  </span><span class="nt">w_coverage</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1.0</span>
 <a id="__codelineno-20-8" name="__codelineno-20-8" href="#__codelineno-20-8"></a><span class="w">  </span><span class="nt">w_border_fraction</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">-1.0</span>
 <a id="__codelineno-20-9" name="__codelineno-20-9" href="#__codelineno-20-9"></a><span class="w">  </span><span class="nt">w_depth_valid</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1.0</span>
-<a id="__codelineno-20-10" name="__codelineno-20-10" href="#__codelineno-20-10"></a><span class="w">  </span><span class="nt">w_depth_spread</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">-0.5</span>
+<a id="__codelineno-20-10" name="__codelineno-20-10" href="#__codelineno-20-10"></a><span class="w">  </span><span class="nt">w_depth_spread</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.0</span><span class="w">            </span><span class="c1"># 0 = depth spread does not rank a mask down; negative = a penalty per metre (capped at 1 m)</span>
 </code></pre></div>
+<p>Each weight multiplies one property of the mask and the products are summed; a negative weight ranks a mask down. <code>w_depth_spread</code> multiplies the mask's depth spread in metres, the quantity <code>filters.depth.sigma_max_m</code> limits, capped at 1 m here. It is 0.0: the filter decides which mask is too deep and the ranking does not judge the spread again. Up to release 0.3.1 it was -0.5, which put a mask that passed the filter with a spread near 1 m (a sofa seen along its length, a plant in front of a wall) half a point under a flat patch of floor; <code>--set staging.w_depth_spread=-0.5</code> restores that ranking.</p>
 <hr />
 <h2 id="association">Association<a class="headerlink" href="#association" title="Permanent link">&para;</a></h2>
 <p>Controls how new observations are matched to existing objects:</p>
