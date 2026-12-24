@@ -337,7 +337,13 @@ staging:
   w_coverage: 1.0
   w_border_fraction: -1.0         # reduced from -2.0 - less penalty for large objects touching borders
   w_depth_valid: 1.0
-  w_depth_spread: -0.5            # relaxed from -1.0 - less penalty for complex multi-plane objects
+  # Depth spread (p90 minus p10 of the mask's depth, in metres, capped at 1) times this weight is added to the
+  # priority. 0.0 = depth spread does not rank a mask down (was -0.5). The mask filter already drops a mask that
+  # spans more depth than filters.depth.sigma_max_m; the penalty on top ranked a mask that passed with a spread
+  # near 1 m (a sofa seen along its length, a plant in front of a wall) half a point under a flat patch of floor,
+  # and a backend that returns more candidates than topk_preclip places could leave it without one.
+  # A negative value ranks deep masks down again.
+  w_depth_spread: 0.0
   w_bbox_area: 0.5
 
   # Soft caps (penalize oversized masks without hard dropping)

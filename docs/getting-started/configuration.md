@@ -538,8 +538,10 @@ staging:
   w_coverage: 1.0
   w_border_fraction: -1.0
   w_depth_valid: 1.0
-  w_depth_spread: -0.5
+  w_depth_spread: 0.0            # 0 = depth spread does not rank a mask down; negative = a penalty per metre (capped at 1 m)
 ```
+
+Each weight multiplies one property of the mask and the products are summed; a negative weight ranks a mask down. `w_depth_spread` multiplies the mask's depth spread in metres, the quantity `filters.depth.sigma_max_m` limits, capped at 1 m here. It is 0.0: the filter decides which mask is too deep and the ranking does not judge the spread again. Up to release 0.3.1 it was -0.5, which put a mask that passed the filter with a spread near 1 m (a sofa seen along its length, a plant in front of a wall) half a point under a flat patch of floor; `--set staging.w_depth_spread=-0.5` restores that ranking.
 
 ---
 

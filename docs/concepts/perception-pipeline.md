@@ -89,11 +89,14 @@ After filtering, masks are scored and the top K (default: 15) are kept to bound 
 - Coverage (mask area relative to frame)
 - Depth validity (% of mask with valid depth)
 - Border fraction (penalty for edge-touching)
-- Depth spread (penalty for noisy depth)
+- Depth spread (weight 0.0: it does not rank a mask down, see the note below)
 - Structure score (planarity + geometry)
 - Dual-confirmation boost (if applicable)
 
 Same-frame deduplication removes overlapping candidates before CLIP.
+
+!!! note "Depth spread does not rank a mask down"
+    The weight of the depth spread in the score is `staging.w_depth_spread`, per metre of spread and capped at 1 m. It is 0.0: the filter's limit (`filters.depth.sigma_max_m`, section 2) decides which mask is too deep, and the ranking does not judge the spread a second time. Up to release 0.3.1 the weight was -0.5. A mask that passed the filter with a spread near 1 m, such as a sofa seen along its length or a plant in front of a wall, then scored half a point under a flat patch of floor, and a backend that returns more candidates than there are places could leave it without one. On three simulated walks through an office hall, scored against the simulator's truth (frames taken as deployed, one recording per walk; 23 / 29 / 27 props in view), `fastsam` stores 18 / 27 / 24 (13 / 28 / 20 before) and `dual` 17 / 28 / 24 (17 / 28 / 21 before); the default `grounded_sam2`, which had about 7 candidates a frame for the 15 places on walk B, stores the same 19 / 25 / 25 as before. `--set staging.w_depth_spread=-0.5` restores the old ranking.
 
 ---
 
